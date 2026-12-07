@@ -24,7 +24,7 @@ BASE="https://github.com/${repo}/releases"
 if [[ "$version" == "latest" ]]; then
   # 只取第一跳重定向（releases/latest → releases/download/<tag>）：
   # 跟到底会落到带签名的 release-assets URL，里面已不含 tag（不调 GitHub API，避开限流）
-  resolved=$(curl -sI -o /dev/null -w '%{redirect_url}' --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 "${BASE}/latest/download/dist.tar.gz")
+  resolved=$(curl -sI -o /dev/null -w '%{redirect_url}' --retry 3 --connect-timeout 15 --max-time 60 "${BASE}/latest/download/dist.tar.gz")
   tag=$(printf '%s' "$resolved" | sed -n 's#.*/download/\([^/]*\)/.*#\1#p')
   if [[ -z "$tag" ]]; then
     echo "ERROR: 无法从重定向解析前端版本：$resolved" >&2
@@ -36,7 +36,7 @@ else
   [[ "$version" == v* ]] || version="v${version}"
   tag="$version"
   url="${BASE}/download/${tag}/dist.tar.gz"
-  code=$(curl -sIL -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 "$url" || echo 000)
+  code=$(curl -sIL -o /dev/null -w '%{http_code}' --retry 3 --connect-timeout 15 --max-time 60 "$url" || echo 000)
   if [[ "$code" != "200" ]]; then
     echo "ERROR: 前端版本 ${tag} 不存在或不可访问（HTTP ${code}）：$url" >&2
     exit 1
@@ -44,7 +44,7 @@ else
 fi
 
 echo "==> SamWafWeb 前端：${repo} @ ${tag}"
-curl -fSL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 300 "$url" -o dist.tar.gz
+curl -fSL --retry 3 --connect-timeout 15 --max-time 300 "$url" -o dist.tar.gz
 
 if [[ -n "$sha256" ]]; then
   actual=$( (sha256sum dist.tar.gz 2>/dev/null || shasum -a 256 dist.tar.gz) | awk '{print $1}' )
