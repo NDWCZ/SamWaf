@@ -208,7 +208,7 @@ func (d *MySQLDialect) CollectMetrics(db *gorm.DB, name, path string) (*DBMetric
 // so customtype.JsonTime deserialises correctly.
 func BuildMySQLDSN(host string, port int, user, password, dbName, charset string) string {
 	return fmt.Sprintf(
-		"%s:%s@tcp(%s:%d)/%s?charset=%s&parseTime=True&loc=Local&timeout=10s&readTimeout=30s&writeTimeout=30s",
+		"%s:%s@tcp(%s:%d)/%s?charset=%s&parseTime=True&loc=Local&timeout=10s&readTimeout=300s&writeTimeout=300s",
 		user, password, host, port, dbName, charset,
 	)
 }
@@ -217,7 +217,7 @@ func BuildMySQLDSN(host string, port int, user, password, dbName, charset string
 // used for CREATE DATABASE IF NOT EXISTS.
 func BuildMySQLRootDSN(host string, port int, user, password, charset string) string {
 	return fmt.Sprintf(
-		"%s:%s@tcp(%s:%d)/?charset=%s&parseTime=True&loc=Local&timeout=10s&readTimeout=30s&writeTimeout=30s",
+		"%s:%s@tcp(%s:%d)/?charset=%s&parseTime=True&loc=Local&timeout=10s&readTimeout=300s&writeTimeout=300s",
 		user, password, host, port, charset,
 	)
 }
