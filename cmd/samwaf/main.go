@@ -1139,7 +1139,7 @@ func (m *wafSystenService) Graceful() {
 
 // @title           SamWaf Open API
 // @version         1.0
-// @description     SamWaf Web Application Firewall 开放平台 API 文档。需要在请求头携带 X-API-Key 进行鉴权。
+// @description     STR8WAF Web Application Firewall 开放平台 API 文档。需要在请求头携带 X-API-Key 进行鉴权。
 // @BasePath        /api/v1
 // @securityDefinitions.apikey ApiKeyAuth
 // @in              header
@@ -1157,7 +1157,7 @@ func main() {
 	global.GWAF_WEB_VERSION = public.WebFrontendVersion()
 	fmt.Println(`
 ==========================================
-  SamWaf Web Application Firewall ` + global.GWAF_RELEASE_VERSION + `
+  STR8WAF Web Application Firewall (based on SamWaf) ` + global.GWAF_RELEASE_VERSION + `
   Version Name: ` + global.GWAF_RELEASE_VERSION_NAME + `
   Web UI Version: ` + global.GWAF_WEB_VERSION + `
 ==========================================
