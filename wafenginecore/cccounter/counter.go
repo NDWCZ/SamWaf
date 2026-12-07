@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 const (
@@ -57,20 +58,51 @@ type shard struct {
 
 // Counter 进程内分片计数器。
 type Counter struct {
-	shards [shardCount]*shard
-
-	metaMu   sync.Mutex
-	ruleKeys map[string]int // 每条规则当前占用的计数键数量
-
-	totalKeys int64 // 原子读写，供无锁快速判断与诊断展示
-	maxKeys   int64
-	ruleQuota int
-
+	// ⚠️ 这些 64 位原子字段必须排在结构体最前面，且必须 8 字节对齐。
+	//
+	// 32 位平台（arm/armv7）上 Go 只保证「分配对象的第一个字」是 64 位对齐；
+	// 只要这些 int64 前面插了 4 字节字段（map 指针、int32 等），偏移就会变成
+	// 268 / 276 这种非 8 倍数，atomic.AddInt64/LoadInt64 会直接 panic
+	// (internal/runtime/atomic.panicUnaligned)。
+	//
+	// 更糟的是 panic 发生在 Incr/Cleanup 持有分片锁 sh.mu 的时候：锁被永久带走，
+	// 之后每一个请求都卡在 CC 检查处等锁，表现为「连接建立但永不返回」，
+	// 后端甚至收不到任何回源请求，排查时极难定位。
+	// 参见 counter_alignment_test.go 里的对齐断言。
+	totalKeys     int64 // 原子读写，供无锁快速判断与诊断展示
+	maxKeys       int64
 	degradedCount int64 // 因维度基数超限而降级的次数
 	evictedCount  int64 // 被淘汰的键数量
 	rejectedCount int64 // 因总量上限被拒绝新建的次数
 
+	shards [shardCount]*shard
+
+	metaMu   sync.Mutex
+	ruleKeys map[string]int // 每条规则当前占用的计数键数量
+	ruleQuota int
+
 	nowFn func() time.Time // 便于测试注入时间
+}
+
+// init 在 32 位平台上校验 64 位原子字段的偏移是否 8 字节对齐。
+// 这里刻意选择「启动即失败」而不是「上线后静默卡死」：错位一旦发生就是全站请求挂起，
+// 而且只在第一次命中该计数器时触发，排查成本远高于一次启动失败。
+func init() {
+	if unsafe.Sizeof(uintptr(0)) != 4 {
+		return // 64 位平台天然对齐
+	}
+	var c Counter
+	for _, off := range []uintptr{
+		unsafe.Offsetof(c.totalKeys),
+		unsafe.Offsetof(c.maxKeys),
+		unsafe.Offsetof(c.degradedCount),
+		unsafe.Offsetof(c.evictedCount),
+		unsafe.Offsetof(c.rejectedCount),
+	} {
+		if off%8 != 0 {
+			panic("cccounter: 64 位原子字段未按 8 字节对齐，拒绝在 32 位平台启动")
+		}
+	}
 }
 
 // New 创建计数器。maxKeys / ruleQuota 传 0 时使用默认值。
