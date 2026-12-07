@@ -71,3 +71,20 @@ touch public/dist/.gitkeep
   echo "fetched=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$STAMP"
 echo "==> 版本戳已写入 ${STAMP}：version=${tag}"
+
+# STR8WAF 品牌替换：把前端展示文案里的 SamWaf 换成 STR8WAF。
+# 以下 4 类必须保留原样，否则功能会坏：
+#   - github.com/samwafgo/SamWaf、gitee.com/samwaf/SamWaf（Issue 链接）
+#   - X-SamWaf-Access-User（转发给后端的协议头名）
+#   - SamWaf Local CA（实际签发的根证书名称）
+if [ -d public/dist ]; then
+  grep -rlZ 'SamWaf' public/dist 2>/dev/null | xargs -0 -r sed -i \
+    -e 's#github.com/samwafgo/SamWaf#github.com/samwafgo/__KEEPSAMWAF__#g' \
+    -e 's#gitee.com/samwaf/SamWaf#gitee.com/samwaf/__KEEPSAMWAF__#g' \
+    -e 's#X-SamWaf-Access-User#X-__KEEPSAMWAF__-Access-User#g' \
+    -e 's#SamWaf Local CA#__KEEPSAMWAF__ Local CA#g' \
+    -e 's#SamWaf#STR8WAF#g' \
+    -e 's#__KEEPSAMWAF__#SamWaf#g' || true
+  sed -i 's#<title></title>#<title>STR8WAF</title>#' public/dist/index.html || true
+  echo "==> 前端品牌已替换为 STR8WAF（链接/协议头/CA 名保留原样）"
+fi
