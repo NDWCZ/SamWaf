@@ -1,6 +1,8 @@
-name: Build SamWaf for Linux ARMv7 (32-bit)
+name: Build SamWaf for Linux ARMv7 (32-bit, glibc 2.31)
 
 on:
+  push:
+    branches: [armv7-build]
   workflow_dispatch:
     inputs:
       version_name:
@@ -19,7 +21,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    container: ubuntu:20.04
     steps:
+      - name: Install base tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl git tar xz-utils
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -29,17 +37,15 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Install ARMv7 cross toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+          DEBIAN_FRONTEND=noninteractive apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
 
       - name: Pin frontend version (optional)
-        if: ${{ inputs.frontend_version != 'latest' }}
-        run: |
-          sed -i "s/^version=.*/version=${{ inputs.frontend_version }}/" public/web_frontend.conf
+        if: ${{ inputs.frontend_version && inputs.frontend_version != 'latest' }}
+        run: sed -i "s/^version=.*/version=${{ inputs.frontend_version }}/" public/web_frontend.conf
 
       - name: Fetch admin frontend dist
         run: bash .github/scripts/fetch_web_dist.sh
@@ -47,20 +53,15 @@ jobs:
       - name: Build armv7 binary
         env:
           CGO_ENABLED: '1'
+          CGO_CFLAGS: -Wno-unused-variable -D_LARGEFILE64_SOURCE
           CC: arm-linux-gnueabihf-gcc
           CXX: arm-linux-gnueabihf-g++
           GOOS: linux
           GOARCH: arm
           GOARM: '7'
         run: |
-          go build -trimpath \
-            -ldflags "-s -w \
-              -X SamWaf/global.GWAF_RELEASE=true \
-              -X SamWaf/global.GWAF_RUNTIME_WIN7_VERSION=false \
-              -X SamWaf/global.GWAF_RELEASE_VERSION_NAME=${{ inputs.version_name }} \
-              -X SamWaf/global.GWAF_RELEASE_VERSION=${{ inputs.release_version }}" \
-            -o SamWafLinuxArmv7 ./cmd/samwaf/main.go
-          file SamWafLinuxArmv7
+          go build -trimpath -ldflags "-s -w -X SamWaf/global.GWAF_RELEASE=true -X SamWaf/global.GWAF_RUNTIME_WIN7_VERSION=false -X SamWaf/global.GWAF_RELEASE_VERSION_NAME=${{ inputs.version_name || '20261207' }} -X SamWaf/global.GWAF_RELEASE_VERSION=${{ inputs.release_version || 'v1.0.0-armv7' }}" -o SamWafLinuxArmv7 ./cmd/samwaf/main.go
+          file SamWafLinuxArmv7 || true
           ls -lh SamWafLinuxArmv7
 
       - name: Upload artifact
