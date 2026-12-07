@@ -1,0 +1,71 @@
+name: Build SamWaf for Linux ARMv7 (32-bit)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: '版本戳 GWAF_RELEASE_VERSION_NAME'
+        required: false
+        default: '20261207'
+      release_version:
+        description: '版本号 GWAF_RELEASE_VERSION'
+        required: false
+        default: 'v1.0.0-armv7'
+      frontend_version:
+        description: '前端版本：latest 或固定版本如 v1.3.354'
+        required: false
+        default: 'latest'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Go from go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install ARMv7 cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+
+      - name: Pin frontend version (optional)
+        if: ${{ inputs.frontend_version != 'latest' }}
+        run: |
+          sed -i "s/^version=.*/version=${{ inputs.frontend_version }}/" public/web_frontend.conf
+
+      - name: Fetch admin frontend dist
+        run: bash .github/scripts/fetch_web_dist.sh
+
+      - name: Build armv7 binary
+        env:
+          CGO_ENABLED: '1'
+          CC: arm-linux-gnueabihf-gcc
+          CXX: arm-linux-gnueabihf-g++
+          GOOS: linux
+          GOARCH: arm
+          GOARM: '7'
+        run: |
+          go build -trimpath \
+            -ldflags "-s -w \
+              -X SamWaf/global.GWAF_RELEASE=true \
+              -X SamWaf/global.GWAF_RUNTIME_WIN7_VERSION=false \
+              -X SamWaf/global.GWAF_RELEASE_VERSION_NAME=${{ inputs.version_name }} \
+              -X SamWaf/global.GWAF_RELEASE_VERSION=${{ inputs.release_version }}" \
+            -o SamWafLinuxArmv7 ./cmd/samwaf/main.go
+          file SamWafLinuxArmv7
+          ls -lh SamWafLinuxArmv7
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamWafLinuxArmv7
+          path: SamWafLinuxArmv7
+          if-no-files-found: error
